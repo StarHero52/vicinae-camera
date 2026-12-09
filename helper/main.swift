@@ -158,9 +158,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
         DispatchQueue.global(qos: .userInitiated).async { self.session.startRunning() }
 
         if args.contains("--photo") {
-            // visible countdown, Esc cancels
+            // short delay so the camera can adjust exposure
             quitAfterPhoto = true
-            countdown(3)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.takePhoto() }
             // never leave the camera on if the capture hangs
             DispatchQueue.main.asyncAfter(deadline: .now() + 15) { NSApp.terminate(nil) }
         } else {
@@ -177,12 +177,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
             guard self.hint.stringValue == "  \(current)  " else { return }
             NSAnimationContext.runAnimationGroup { $0.duration = 0.4; self.hint.animator().alphaValue = 0 }
         }
-    }
-
-    func countdown(_ n: Int) {
-        if n == 0 { hint.alphaValue = 0; takePhoto(); return }
-        showHint("Foto in \(n) …  ·  Esc bricht ab", fade: false)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.countdown(n - 1) }
     }
 
     func applyMirror() {

@@ -8,7 +8,7 @@ in raycast ist die kamera schon nativ eingebaut, in vicinae gibt es das nicht. d
 
 - **open camera**: alle kameras anzeigen, vorschau öffnen, foto machen, standard-kamera festlegen
 - **toggle camera preview**: vorschau der standard-kamera öffnen oder schließen
-- **take photo**: foto machen, wird unter `~/Pictures/Vicinae Camera` gespeichert
+- **take photo**: foto machen, wird unter `~/Pictures/Vicinae Camera` gespeichert. den ordner kann man in den einstellungen ändern, er muss aber im home-ordner liegen
 
 in der vorschau: `leertaste` macht ein foto, `m` spiegelt das bild, `esc` schließt
 
