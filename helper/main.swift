@@ -20,9 +20,21 @@ if args.contains("--list") {
         ["id": d.uniqueID, "name": d.localizedName, "model": d.modelID,
          "isDefault": d.uniqueID == AVCaptureDevice.default(for: .video)?.uniqueID]
     }
-    let data = try! JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted])
+    let data = (try? JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted])) ?? Data("[]".utf8)
     FileHandle.standardOutput.write(data)
     exit(0)
+}
+
+// Photos may only be saved inside the home folder (no hidden folders), so other
+// programs can't use this app to drop camera pictures somewhere arbitrary.
+func photoDirectory() -> URL {
+    let home = URL(fileURLWithPath: NSHomeDirectory()).standardizedFileURL.resolvingSymlinksInPath()
+    let fallback = home.appendingPathComponent("Pictures/Vicinae Camera")
+    guard let raw = argValue("--photo-dir") else { return fallback }
+    let url = URL(fileURLWithPath: raw).standardizedFileURL.resolvingSymlinksInPath()
+    let rel = url.path.hasPrefix(home.path + "/") ? String(url.path.dropFirst(home.path.count + 1)) : nil
+    guard let rel, !rel.split(separator: "/").contains(where: { $0.hasPrefix(".") }) else { return fallback }
+    return url
 }
 
 // MARK: - Preview window
@@ -58,6 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
     var view: PreviewView!
     var mirrored = !args.contains("--no-mirror")
     var hint: NSTextField!
+    var deviceName = ""
+    var quitAfterPhoto = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -65,17 +79,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
         case .authorized: start()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { ok in
-                DispatchQueue.main.async { ok ? self.start() : self.fail("Kamerazugriff verweigert") }
+                DispatchQueue.main.async { ok ? self.start() : self.fail("Kamerazugriff verweigert.", openSettings: true) }
             }
         default:
-            fail("Kein Kamerazugriff. Bitte unter Systemeinstellungen > Datenschutz > Kamera erlauben.")
+            fail("Kein Kamerazugriff. Bitte unter Systemeinstellungen > Datenschutz > Kamera erlauben.", openSettings: true)
         }
     }
 
-    func fail(_ msg: String) {
+    func fail(_ msg: String, openSettings: Bool = false) {
         let a = NSAlert(); a.messageText = "Vicinae Camera"; a.informativeText = msg
         NSApp.activate(ignoringOtherApps: true); a.runModal()
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") {
+        if openSettings, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") {
             NSWorkspace.shared.open(url)
         }
         NSApp.terminate(nil)
@@ -85,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
         let wanted = argValue("--camera")
         let devices = videoDevices()
         guard let device = devices.first(where: { $0.uniqueID == wanted || $0.localizedName == wanted })
-                ?? AVCaptureDevice.default(for: .video) ?? devices.first else { return fail("Keine Kamera gefunden") }
+                ?? AVCaptureDevice.default(for: .video) ?? devices.first else { return fail("Keine Kamera gefunden.") }
+        deviceName = device.localizedName
         do {
             session.beginConfiguration()
             session.sessionPreset = .high
@@ -113,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
         view = PreviewView(session: session)
         window.contentView = view
 
-        hint = NSTextField(labelWithString: "\(device.localizedName)  ·  Leertaste Foto · M Spiegeln · Esc Schließen")
+        hint = NSTextField(labelWithString: "")
         hint.font = .systemFont(ofSize: 11, weight: .medium)
         hint.textColor = .white
         hint.backgroundColor = NSColor.black.withAlphaComponent(0.45)
@@ -124,9 +139,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
             hint.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             hint.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8),
         ])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.4; self.hint.animator().alphaValue = 0 }
-        }
 
         applyMirror()
         window.makeKeyAndOrderFront(nil)
@@ -146,8 +158,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
         DispatchQueue.global(qos: .userInitiated).async { self.session.startRunning() }
 
         if args.contains("--photo") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.takePhoto(quitAfter: true) }
+            // visible countdown, Esc cancels
+            quitAfterPhoto = true
+            countdown(3)
+            // never leave the camera on if the capture hangs
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { NSApp.terminate(nil) }
+        } else {
+            showHint("\(deviceName)  ·  Leertaste Foto · M Spiegeln · Esc Schließen")
         }
+    }
+
+    func showHint(_ text: String, fade: Bool = true) {
+        hint.stringValue = "  \(text)  "
+        hint.alphaValue = 1
+        guard fade else { return }
+        let current = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            guard self.hint.stringValue == "  \(current)  " else { return }
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.4; self.hint.animator().alphaValue = 0 }
+        }
+    }
+
+    func countdown(_ n: Int) {
+        if n == 0 { hint.alphaValue = 0; takePhoto(); return }
+        showHint("Foto in \(n) …  ·  Esc bricht ab", fade: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.countdown(n - 1) }
     }
 
     func applyMirror() {
@@ -156,11 +191,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
         c.isVideoMirrored = mirrored
     }
 
-    var quitAfterPhoto = false
-    func takePhoto(quitAfter: Bool = false) {
-        quitAfterPhoto = quitAfter
+    func takePhoto() {
+        guard session.isRunning, photoOutput.connection(with: .video) != nil else {
+            return photoFailed("Kamera ist noch nicht bereit.")
+        }
         photoOutput.capturePhoto(with: AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg]), delegate: self)
-        // flash effect
         let flash = CALayer(); flash.frame = view.bounds; flash.backgroundColor = NSColor.white.cgColor
         view.layer?.addSublayer(flash)
         let anim = CABasicAnimation(keyPath: "opacity"); anim.fromValue = 0.9; anim.toValue = 0; anim.duration = 0.35
@@ -168,16 +203,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { flash.removeFromSuperlayer() }
     }
 
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil, let data = photo.fileDataRepresentation() else { return }
-        let dir = URL(fileURLWithPath: argValue("--photo-dir") ?? NSHomeDirectory() + "/Pictures/Vicinae Camera")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    func photoFailed(_ msg: String) {
+        if quitAfterPhoto { fail("Foto fehlgeschlagen: \(msg)") } else { showHint("Foto fehlgeschlagen: \(msg)") }
+    }
+
+    func uniquePhotoURL(in dir: URL) -> URL {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        let url = dir.appendingPathComponent("Photo \(f.string(from: Date())).jpg")
-        try? data.write(to: url)
-        print(url.path)
+        let base = "Photo \(f.string(from: Date()))"
+        var url = dir.appendingPathComponent("\(base).jpg")
+        var i = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = dir.appendingPathComponent("\(base) (\(i)).jpg"); i += 1
+        }
+        return url
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         DispatchQueue.main.async {
-            if self.quitAfterPhoto { NSWorkspace.shared.activateFileViewerSelecting([url]); NSApp.terminate(nil) }
+            if let error { return self.photoFailed(error.localizedDescription) }
+            guard let data = photo.fileDataRepresentation() else { return self.photoFailed("keine Bilddaten") }
+            do {
+                let dir = photoDirectory()
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let url = self.uniquePhotoURL(in: dir)
+                try data.write(to: url, options: .withoutOverwriting)
+                if self.quitAfterPhoto {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                    NSApp.terminate(nil)
+                } else {
+                    self.showHint("Gespeichert: \(url.lastPathComponent)")
+                }
+            } catch {
+                self.photoFailed("konnte nicht gespeichert werden (\(error.localizedDescription))")
+            }
         }
     }
 

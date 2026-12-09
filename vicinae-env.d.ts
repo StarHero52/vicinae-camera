@@ -15,7 +15,7 @@ type ExtensionPreferences = {
 	/** Window Width - Initial width of the preview window */
 	"width"?: "320" | "480" | "720" | "1024";
 
-	/** Photo Folder - Where photos are saved (default: ~/Pictures/Vicinae Camera) */
+	/** Photo Folder - Where photos are saved, must be inside your home folder (default: ~/Pictures/Vicinae Camera) */
 	"photoDir"?: string;
 }
 

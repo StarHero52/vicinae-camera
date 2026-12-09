@@ -6,7 +6,7 @@
   "categories": ["Media", "System"],
   "license": "MIT",
   "platforms": ["macOS"],
-  "author": "mango",
+  "author": "starhero52",
   "contributors": [],
   "pastContributors": [],
   "icon": "extension_icon.png",
@@ -21,7 +21,7 @@
     { "name": "float", "title": "Always on Top", "label": "Keep preview above other windows", "description": "Keep the preview window above other windows", "type": "checkbox", "required": false, "default": true },
     { "name": "width", "title": "Window Width", "description": "Initial width of the preview window", "type": "dropdown", "required": false, "default": "480",
       "data": [ { "title": "Small (320)", "value": "320" }, { "title": "Medium (480)", "value": "480" }, { "title": "Large (720)", "value": "720" }, { "title": "Extra large (1024)", "value": "1024" } ] },
-    { "name": "photoDir", "title": "Photo Folder", "description": "Where photos are saved (default: ~/Pictures/Vicinae Camera)", "type": "textfield", "required": false, "placeholder": "~/Pictures/Vicinae Camera" }
+    { "name": "photoDir", "title": "Photo Folder", "description": "Where photos are saved, must be inside your home folder (default: ~/Pictures/Vicinae Camera)", "type": "textfield", "required": false, "placeholder": "~/Pictures/Vicinae Camera" }
   ],
   "scripts": { "build": "vici build", "dev": "vici develop", "lint": "vici lint" },
   "dependencies": { "@vicinae/api": "^0.31.0" },
