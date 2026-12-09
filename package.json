@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "camera",
+  "title": "Camera",
+  "description": "Live camera preview in a floating window, take photos, switch cameras",
+  "categories": ["Media", "System"],
+  "license": "MIT",
+  "platforms": ["macOS"],
+  "author": "mango",
+  "contributors": [],
+  "pastContributors": [],
+  "icon": "extension_icon.png",
+  "version": "1.0.0",
+  "commands": [
+    { "name": "camera", "title": "Open Camera", "description": "Pick a camera and show a live preview", "mode": "view" },
+    { "name": "toggle-camera", "title": "Toggle Camera Preview", "description": "Show or hide the preview of the default camera", "mode": "no-view" },
+    { "name": "take-photo", "title": "Take Photo", "description": "Take a photo with the default camera", "mode": "no-view" }
+  ],
+  "preferences": [
+    { "name": "mirror", "title": "Mirror", "label": "Mirror preview (like a mirror)", "description": "Flip the preview horizontally", "type": "checkbox", "required": false, "default": true },
+    { "name": "float", "title": "Always on Top", "label": "Keep preview above other windows", "description": "Keep the preview window above other windows", "type": "checkbox", "required": false, "default": true },
+    { "name": "width", "title": "Window Width", "description": "Initial width of the preview window", "type": "dropdown", "required": false, "default": "480",
+      "data": [ { "title": "Small (320)", "value": "320" }, { "title": "Medium (480)", "value": "480" }, { "title": "Large (720)", "value": "720" }, { "title": "Extra large (1024)", "value": "1024" } ] },
+    { "name": "photoDir", "title": "Photo Folder", "description": "Where photos are saved (default: ~/Pictures/Vicinae Camera)", "type": "textfield", "required": false, "placeholder": "~/Pictures/Vicinae Camera" }
+  ],
+  "scripts": { "build": "vici build", "dev": "vici develop", "lint": "vici lint" },
+  "dependencies": { "@vicinae/api": "^0.31.0" },
+  "devDependencies": { "@types/node": "^22.0.0", "@types/react": "^19.0.0", "typescript": "^5.9.2" }
+}
