@@ -56,6 +56,16 @@ final class PreviewView: NSView {
     override func layout() { super.layout(); previewLayer.frame = bounds }
     override var acceptsFirstResponder: Bool { true }
     override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+
+    var onHover: ((Bool) -> Void)?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
 }
 
 final class PreviewWindow: NSWindow {
@@ -72,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
     var hint: NSTextField!
     var deviceName = ""
     var quitAfterPhoto = false
+    var mouseInside = false
+    var keysHint: String { "\(deviceName)  ·  Leertaste Foto · M Spiegeln · Esc Schließen" }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -164,19 +176,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AVCapturePhotoCaptureD
             // never leave the camera on if the capture hangs
             DispatchQueue.main.asyncAfter(deadline: .now() + 15) { NSApp.terminate(nil) }
         } else {
-            showHint("\(deviceName)  ·  Leertaste Foto · M Spiegeln · Esc Schließen")
+            showHint(keysHint)
+        }
+
+        // show the keys again while the cursor is over the window
+        view.onHover = { inside in
+            self.mouseInside = inside
+            if inside { self.showHint(self.keysHint, fade: false) } else { self.fadeHint() }
         }
     }
 
     func showHint(_ text: String, fade: Bool = true) {
         hint.stringValue = "  \(text)  "
-        hint.alphaValue = 1
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.15; hint.animator().alphaValue = 1 }
         guard fade else { return }
-        let current = text
+        let current = hint.stringValue
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            guard self.hint.stringValue == "  \(current)  " else { return }
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.4; self.hint.animator().alphaValue = 0 }
+            guard self.hint.stringValue == current else { return }
+            if self.mouseInside, current != "  \(self.keysHint)  " { self.showHint(self.keysHint, fade: false) }
+            else if !self.mouseInside { self.fadeHint() }
         }
+    }
+
+    func fadeHint() {
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.4; hint.animator().alphaValue = 0 }
     }
 
     func applyMirror() {
